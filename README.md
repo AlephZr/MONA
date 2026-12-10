@@ -7,6 +7,8 @@
 MONA discovers capabilities from how a vision-language model learns target tasks.
 It uses those capabilities to select visual instructions and organize them into a curriculum.
 
+![MONA pipeline: capability discovery, sample selection, and curriculum scheduling](assets/pipeline.png)
+
 | Stage | What it does |
 | --- | --- |
 | Discover | Group target subtasks with similar optimizer update trajectories. |

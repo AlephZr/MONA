@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "candidate_pool": {
+    "name": "LLaVA-1.5-mix-665k",
+    "upstream_dataset_identifier": "liuhaotian/LLaVA-Instruct-150K",
+    "processed_source": {
+      "relative_location_in_upstream_layout": "TinyLLaVA_train/dataset/text_files/llava_v1_5_mix665k_swift.jsonl",
+      "records": 665296,
+      "sha256": "35861e88f1452157d61c4943ac3e12512ed5ddef5676d37175ba720f4f2f8f5f",
+      "role": "Exact row-ordered candidate-pool JSONL used by selection"
+    },
+    "raw_annotation_snapshot": {
+      "relative_location_in_upstream_layout": "TinyLLaVA_train/dataset/text_files/llava_v1_5_mix665k.json",
+      "records": 665298,
+      "sha256": "ce959ce6e23073ee1cd1a8a2ef1c633768c10d4174327b8b2dc7113b91af6cf8",
+      "note": "This raw snapshot has two more records than the processed source and is not a row-for-row substitute for the processed JSONL."
+    }
+  },
+  "final_training_stream": {
+    "path": "final_mona_train.jsonl",
+    "records": 42643,
+    "sha256": "104ba277dc0d16aa1ea9856b3f40f569b45373cf0cfc5de7f9b0e525968ea118",
+    "pre_anonymization_source_sha256": "a26dbb71debf492a4ae41b8663bcb100c519cab5d9d9a649ad0dac814a7fc93e",
+    "schema": {
+      "messages": "Ordered user/assistant message objects",
+      "images": "Optional POSIX paths relative to an image root, such as coco/train2017/example.jpg."
+    },
+    "selection": {
+      "unique_candidate_indices": 33266,
+      "materialized_curriculum_records": 42643,
+      "selection_fraction": 0.05,
+      "curriculum_order": [
+        "cluster0",
+        "cluster1",
+        "cluster2"
+      ],
+      "replay_ratio": 0.00390625
+    },
+    "review_supplement_sha256": "3007a4e847dd3e5bb88bc159e691d8e518717d2bef5a6e3705704749d8d92ad1",
+    "download_url": "https://huggingface.co/datasets/DF1024/mona-mix665k-5pct/resolve/9153f6ade90b31f62aabc76239666aba9aafe7ae/final_mona_train.jsonl"
+  },
+  "target_task_metadata": {
+    "category_mapping": {
+      "relative_location_in_upstream_layout": "MMT-Bench/MMT-Bench_VAL/VAL_category_mapping.json",
+      "sha256": "bb28aa8a0369f7e9b2528700b22091da02c64d9ad9197e130471fc9041716b0b"
+    },
+    "category_paths": {
+      "relative_location_in_upstream_layout": "MMT-Bench/MMT-Bench_VAL/VAL_category_paths_swift.json",
+      "sha256": "e806e24cfb9730d495cf271eeffa09de11d00b6817cb768c4a88ac8d2eb818d0"
+    }
+  },
+  "images": {
+    "included": false,
+    "reason": "Third-party images retain their upstream licenses.",
+    "localization": "Obtain the upstream images, then provide a local image root to prepare_selected_data.py."
+  }
+}

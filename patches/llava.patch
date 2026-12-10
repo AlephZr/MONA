@@ -1,0 +1,312 @@
+diff --git a/llava/train/train.py b/llava/train/train.py
+index 477c668..7d1a48e 100644
+--- a/llava/train/train.py
++++ b/llava/train/train.py
+@@ -30,6 +30,7 @@
+ from llava.constants import IGNORE_INDEX, IMAGE_TOKEN_INDEX, DEFAULT_IMAGE_TOKEN, DEFAULT_IM_START_TOKEN, DEFAULT_IM_END_TOKEN
+ from torch.utils.data import Dataset
+ from llava.train.llava_trainer import LLaVATrainer
++from llava.train.lora_trainer import LoraTrainer, save_optimizer_with_named_keys, SequenceTrainer
+ 
+ from llava import conversation as conversation_lib
+ from llava.model import *
+@@ -958,10 +959,20 @@ def make_inputs_require_grad(module, input, output):
+ 
+     data_module = make_supervised_data_module(tokenizer=tokenizer,
+                                               data_args=data_args)
+-    trainer = LLaVATrainer(model=model,
+-                    tokenizer=tokenizer,
+-                    args=training_args,
+-                    **data_module)
++    if training_args.lora_enable:
++        trainer = LoraTrainer(model=model,
++                tokenizer=tokenizer,
++                args=training_args,
++                **data_module)
++        # trainer = SequenceTrainer(model=model,
++        #         tokenizer=tokenizer,
++        #         args=training_args,
++        #         **data_module)
++    else:
++        trainer = LLaVATrainer(model=model,
++                        tokenizer=tokenizer,
++                        args=training_args,
++                        **data_module)
+ 
+     if list(pathlib.Path(training_args.output_dir).glob("checkpoint-*")):
+         trainer.train(resume_from_checkpoint=True)
+@@ -982,6 +993,10 @@ def make_inputs_require_grad(module, input, output):
+             model.config.save_pretrained(training_args.output_dir)
+             model.save_pretrained(training_args.output_dir, state_dict=state_dict)
+             torch.save(non_lora_state_dict, os.path.join(training_args.output_dir, 'non_lora_trainables.bin'))
++            
++            if not trainer.deepspeed:
++                # Save optimizer with named keys
++                save_optimizer_with_named_keys(trainer.optimizer, model, training_args.output_dir)
+     else:
+         safe_save_model_for_hf_trainer(trainer=trainer,
+                                        output_dir=training_args.output_dir)
+
+diff --git a/llava/train/lora_trainer.py b/llava/train/lora_trainer.py
+new file mode 100644
+--- /dev/null
++++ b/llava/train/lora_trainer.py
+@@ -0,0 +1,258 @@
++import os
++import warnings
++import torch
++from torch.nn.parallel import DistributedDataParallel as DDP
++
++from llava.train.llava_trainer import maybe_zero_3, LLaVATrainer
++
++
++def save_optimizer_with_named_keys(optimizer, model, output_dir):
++    """Optimized function to save optimizer state, associating optimizer states with parameter names
++    
++    Args:
++        optimizer: PyTorch optimizer instance
++        model: Model instance, used to get parameter names
++        output_dir: Directory to save optimizer state
++        
++    Returns:
++        dict: Optimizer state dictionary with parameter names as keys
++    """
++    is_ddp = isinstance(model, DDP)
++
++    # Create mapping tables
++    param_to_name = {}
++    ptr_to_name = {}
++    for name, param in model.named_parameters():
++        if param.requires_grad:
++            if is_ddp and name.startswith("module."):
++                name = name[7:]
++            param_to_name[param] = name
++            ptr_to_name[param.data_ptr()] = name
++
++    print(f"Total trainable parameters: {len(param_to_name)}")
++
++    # Get optimizer state
++    state_dict = optimizer.state_dict()
++
++    # Create parameter order list (ensure correct order)
++    ordered_params = []
++    for group in optimizer.param_groups:
++        ordered_params.extend(group['params'])
++
++    # Create new state dictionary with parameter names as keys
++    new_state = {}
++
++    # Create mapping from param_id to parameter names
++    param_id_to_name = {}  # Integer ID or pointer to parameter name mapping
++
++    # Process each parameter in the state dictionary
++    for param_id, state in state_dict['state'].items():
++        param_name = None
++
++        # Choose different lookup strategy based on parameter ID type
++        if isinstance(param_id, int) and param_id < len(ordered_params):
++            # Integer ID - lookup through parameter order
++            param = ordered_params[param_id]
++            ptr = param.data_ptr()
++            param_name = param_to_name.get(param) or ptr_to_name.get(ptr)
++            if param_name:
++                param_id_to_name[param_id] = param_name  # Use integer directly as key
++
++        elif hasattr(param_id, 'data_ptr'):
++            # Parameter object as key
++            ptr = param_id.data_ptr()
++            param_name = param_to_name.get(param_id) or ptr_to_name.get(ptr)
++            if param_name:
++                param_id_to_name[ptr] = param_name  # Use pointer value as key
++
++        # Use found parameter name as key
++        if param_name:
++            new_state[param_name] = state
++
++    assert len(new_state) == len(param_to_name)
++
++    # Replace state part in the state dictionary
++    new_state_dict = state_dict.copy()
++    new_state_dict['state'] = new_state
++
++    # Add param_id to name mapping to optimizer state dictionary
++    new_state_dict['param_id_to_name'] = param_id_to_name
++
++    # Ensure directory exists
++    os.makedirs(output_dir, exist_ok=True)
++
++    # Save optimizer state with parameter names as keys (including id to name mapping)
++    file_path = os.path.join(output_dir, 'named_optimizer.pt')
++    torch.save(new_state_dict, file_path)
++
++    return new_state_dict
++
++def get_peft_state_maybe_zero_3(named_params, bias):
++    """
++    Extracts PEFT (Parameter-Efficient Fine-Tuning) parameters from a model, with options for handling bias parameters.
++
++    This function is designed to work with models using LoRA (Low-Rank Adaptation) and is compatible with 
++    DeepSpeed ZeRO-3 optimization.
++
++    Args:
++        named_params (iterable): An iterable of (name, parameter) tuples from the model.
++        bias (str): Determines which bias parameters to include:
++            - "none": Only include LoRA parameters.
++            - "all": Include both LoRA parameters and all bias parameters.
++            - "lora_only": Include LoRA parameters and only the bias parameters that 
++                          correspond to LoRA layers.
++
++    Returns:
++        dict: A dictionary mapping parameter names to their values, with ZeRO-3 handling applied.
++
++    Raises:
++        NotImplementedError: If an unsupported bias option is provided.
++    """
++    if bias == "none":
++        to_return = {k: t for k, t in named_params if "lora_" in k}
++    elif bias == "all":
++        to_return = {k: t for k, t in named_params if "lora_" in k or "bias" in k}
++    elif bias == "lora_only":
++        to_return = {}
++        maybe_lora_bias = {}
++        lora_bias_names = set()
++        for k, t in named_params:
++            if "lora_" in k:
++                to_return[k] = t
++                bias_name = k.split("lora_")[0] + "bias"
++                lora_bias_names.add(bias_name)
++            elif "bias" in k:
++                maybe_lora_bias[k] = t
++        for k, t in maybe_lora_bias:
++            if bias_name in lora_bias_names:
++                to_return[bias_name] = t
++    else:
++        raise NotImplementedError
++    to_return = {k: maybe_zero_3(v, ignore_status=True, name=k) for k, v in to_return.items()}
++    return to_return
++
++def get_peft_state_non_lora_maybe_zero_3(named_params, require_grad_only=True):
++    """
++    Extracts non-LoRA parameters from named parameters, optionally filtering for those requiring gradients.
++    
++    This function processes parameters by:
++    1. Filtering out LoRA parameters (those with "lora_" in their name)
++    2. Optionally keeping only parameters that require gradients
++    3. Applying maybe_zero_3 to handle potential DeepSpeed ZeRO-3 partitioned parameters
++    4. Moving all parameters to CPU
++    
++    Args:
++        named_params: Iterable of (name, parameter) tuples, typically from model.named_parameters()
++        require_grad_only: If True, only parameters with requires_grad=True are included.
++                          Default is True.
++    
++    Returns:
++        dict: Dictionary mapping parameter names to their values on CPU
++    """
++    to_return = {k: t for k, t in named_params if "lora_" not in k}
++    if require_grad_only:
++        to_return = {k: t for k, t in to_return.items() if t.requires_grad}
++    to_return = {k: maybe_zero_3(v, ignore_status=True, name=k).cpu() for k, v in to_return.items()}
++    return to_return
++
++class LoraTrainer(LLaVATrainer):
++    def _save_checkpoint(self, model, trial, metrics=None):
++        if getattr(self.args, 'tune_mm_mlp_adapter', False):
++            # Use the parent class's mm_adapter saving logic
++            super(LoraTrainer, self)._save_checkpoint(model, trial, metrics)
++        elif getattr(self.args, 'lora_enable', False):
++            # super(LoraTrainer, self)._save_checkpoint(model, trial, metrics)
++            # Check if deepspeed is used, raise error if so
++            # if self.deepspeed:
++            #     raise ValueError("Custom LoRA optimizer saving is not currently supported in DeepSpeed mode. Please disable DeepSpeed or use the standard training process.")
++
++            # Use the same LoRA saving logic as at the end of train.py
++            from transformers.trainer_utils import PREFIX_CHECKPOINT_DIR
++            checkpoint_folder = f"{PREFIX_CHECKPOINT_DIR}-{self.state.global_step}"
++
++            run_dir = self._get_output_dir(trial=trial)
++            output_dir = os.path.join(run_dir, checkpoint_folder)
++
++            # Get the correct model parameters, handle DeepSpeed case
++            if self.deepspeed and hasattr(model, 'module'):
++                params_iterator = model.module.named_parameters()
++            else:
++                params_iterator = model.named_parameters()
++
++            # Get the LoRA state dictionary
++            state_dict = get_peft_state_maybe_zero_3(
++                params_iterator, self.args.lora_bias
++            )
++
++            # Get parameters iterator again, as the iterator might be exhausted
++            if self.deepspeed and hasattr(model, 'module'):
++                params_iterator = model.module.named_parameters()
++            else:
++                params_iterator = model.named_parameters()
++
++            non_lora_state_dict = get_peft_state_non_lora_maybe_zero_3(
++                params_iterator
++            )
++
++            if self.args.local_rank == 0 or self.args.local_rank == -1:
++                if self.deepspeed:
++                    # Handle DeepSpeed model configuration
++                    if hasattr(model, 'module') and hasattr(model.module, 'config'):
++                        config = model.module.config
++                        if hasattr(config, 'save_pretrained'):
++                            config.save_pretrained(output_dir)
++                    # Save model
++                    if hasattr(model, 'module'):
++                        if hasattr(model.module, 'save_pretrained'):
++                            model.module.save_pretrained(output_dir, state_dict=state_dict)
++                        else:
++                            torch.save(state_dict, os.path.join(output_dir, 'adapter_model.bin'))
++                    torch.save(non_lora_state_dict, os.path.join(output_dir, 'non_lora_trainables.bin'))
++                else:
++                    # Non-DeepSpeed mode
++                    # Check if model is wrapped by DistributedDataParallel
++                    if hasattr(model, 'module'):
++                        model.module.config.save_pretrained(output_dir)
++                        model.module.save_pretrained(output_dir, state_dict=state_dict)
++                    else:
++                        model.config.save_pretrained(output_dir)
++                        model.save_pretrained(output_dir, state_dict=state_dict)
++                    torch.save(non_lora_state_dict, os.path.join(output_dir, 'non_lora_trainables.bin'))
++
++                # Check if using DeepSpeed, provide a warning but continue execution
++                if self.deepspeed:
++                    warnings.warn(
++                        "Optimizer state saving is skipped in DeepSpeed mode. If you need to save optimizer states, please run in non-DeepSpeed mode.",
++                        UserWarning
++                    )
++                else:
++                    save_optimizer_with_named_keys(self.optimizer, model, output_dir)
++        else:
++            # Use the standard model saving logic
++            super(LoraTrainer, self)._save_checkpoint(model, trial, metrics)
++
++# Add a trainer that preserves data order
++from torch.utils.data import DataLoader
++class SequenceTrainer(LLaVATrainer):
++    def get_train_dataloader(self):
++        """Override the training data loader so an argument controls data order"""
++        return self._get_ordered_train_dataloader()
++    
++    
++    def _get_ordered_train_dataloader(self):
++        """Create a training data loader that preserves data order"""
++        if self.train_dataset is None:
++            raise ValueError("Trainer: training requires a train_dataset.")
++                
++        print("Using an ordered data loader (shuffling disabled)")
++        
++        return DataLoader(
++            self.train_dataset,
++            batch_size=self._train_batch_size,
++            sampler=None,  # Do not use a sampler
++            collate_fn=self.data_collator,
++            drop_last=self.args.dataloader_drop_last,
++            num_workers=self.args.dataloader_num_workers,
++            pin_memory=self.args.dataloader_pin_memory,
++            shuffle=False,  # Disable shuffling
++        )

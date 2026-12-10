@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.jsonl
+*.safetensors
+*.pt
+*.pth
+*.bin
+.venv/

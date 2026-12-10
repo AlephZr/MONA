@@ -1,0 +1,79 @@
+{
+  "combined_file_info": {
+    "filename": "all_files_pool_selfins_dominant0.01_p0.05_all_groups_combined.jsonl",
+    "group_sample_breakdown": [
+      13516,
+      14787,
+      14340
+    ],
+    "total_samples": 42643
+  },
+  "group_config": [
+    [
+      "cluster0"
+    ],
+    [
+      "cluster1"
+    ],
+    [
+      "cluster2"
+    ]
+  ],
+  "group_statistics": [
+    {
+      "expansion_ratio": 1.0,
+      "final_samples": 13516,
+      "group_index": 1,
+      "mixed_from_previous_detail": {},
+      "mixed_from_previous_total": 0,
+      "original_samples": 13516,
+      "original_task_breakdown": {
+        "cluster0": 13516
+      },
+      "tasks": [
+        "cluster0"
+      ]
+    },
+    {
+      "expansion_ratio": 1.0035290125551408,
+      "final_samples": 14787,
+      "group_index": 2,
+      "mixed_from_previous_detail": {
+        "group_1": {
+          "cluster0": 52
+        }
+      },
+      "mixed_from_previous_total": 52,
+      "original_samples": 14735,
+      "original_task_breakdown": {
+        "cluster1": 14735
+      },
+      "tasks": [
+        "cluster1"
+      ]
+    },
+    {
+      "expansion_ratio": 1.0076593352540228,
+      "final_samples": 14340,
+      "group_index": 3,
+      "mixed_from_previous_detail": {
+        "group_1": {
+          "cluster0": 52
+        },
+        "group_2": {
+          "cluster1": 57
+        }
+      },
+      "mixed_from_previous_total": 109,
+      "original_samples": 14231,
+      "original_task_breakdown": {
+        "cluster2": 14231
+      },
+      "tasks": [
+        "cluster2"
+      ]
+    }
+  ],
+  "mix_ratio": 0.00390625,
+  "mix_strategy": "by_task"
+}

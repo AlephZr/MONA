@@ -1,0 +1,86 @@
+{
+  "claims": {
+    "core_hypothesis": {
+      "evidence": [
+        "data/capability_groups/clustering_results.json",
+        "data/cross_scale_capabilities/",
+        "results/aggregate/capability.csv"
+      ],
+      "summary": "Target subtasks form stable model-oriented capability partitions."
+    },
+    "cross_model_value": {
+      "average_ari": 0.7560486407320468,
+      "average_fmi": 0.8592723576606339,
+      "evidence": [
+        "data/cross_scale_capabilities/"
+      ],
+      "pairwise_partition_similarity": [
+        {
+          "ari": 0.7629600213290539,
+          "fmi": 0.8612201583566828,
+          "model_a": "SmolVLM-256M",
+          "model_b": "SmolVLM-500M",
+          "tasks": 162
+        },
+        {
+          "ari": 0.7084197686275949,
+          "fmi": 0.8316372413688495,
+          "model_a": "SmolVLM-256M",
+          "model_b": "SmolVLM-2.2B",
+          "tasks": 162
+        },
+        {
+          "ari": 0.7967661322394916,
+          "fmi": 0.8849596732563698,
+          "model_a": "SmolVLM-500M",
+          "model_b": "SmolVLM-2.2B",
+          "tasks": 162
+        }
+      ],
+      "task_count": 162
+    },
+    "data_efficiency": {
+      "candidate_records": 665296,
+      "evidence": [
+        "data/DATA_MANIFEST.json",
+        "data/selected_indices/",
+        "https://huggingface.co/datasets/DF1024/mona-mix665k-5pct/resolve/9153f6ade90b31f62aabc76239666aba9aafe7ae/final_mona_train.jsonl",
+        "results/aggregate/"
+      ],
+      "materialized_curriculum_records": 42643,
+      "selection_fraction": 0.05,
+      "unique_selected_records": 33266
+    },
+    "distributional_information": {
+      "evidence": [
+        "results/aggregate/SmolVLM-256M-Base/SmolVLM-256M-Base_MMT-Bench_VAL_acc.csv",
+        "results/aggregate/capability.csv",
+        "data/selected_indices/"
+      ],
+      "summary": "The aggregate MMT-Bench CSV retains 162 category scores, three capability aggregates, and selection overlap/composition."
+    },
+    "method_novelty": {
+      "evidence": [
+        "PAPER_CODE_MAP.md",
+        "code/",
+        "pipeline_config.json"
+      ],
+      "summary": "Optimizer-trajectory capability discovery, soft multi-capability attribution, demand-aware allocation, and staged replay curriculum."
+    }
+  },
+  "review_priority": [
+    "method_novelty",
+    "core_hypothesis",
+    "data_efficiency",
+    "cross_model_value",
+    "reproducibility"
+  ],
+  "schema_version": 1,
+  "verification": [
+    "bash reproduce.sh smoke",
+    "bash reproduce.sh evidence-check",
+    "bash reproduce.sh data-check",
+    "bash reproduce.sh config-check",
+    "bash reproduce.sh flow-check"
+  ]
+}

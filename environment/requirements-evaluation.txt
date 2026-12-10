@@ -1,7 +1,0 @@
-# Evaluation runtime used for the reported SmolVLM result.
-ms-swift==3.5.1
-evalscope==0.16.0
-modelscope==1.26.0
-vllm==0.8.5.post1
-
-# EvalScope reported the bundled `vlmeval` module as version 0.2rc1.

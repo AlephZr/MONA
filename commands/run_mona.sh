@@ -92,21 +92,8 @@ collect_gradient_chunks() {
 
 case "$stage" in
   show-config)
-    python - \
-      "$archive_root/pipeline_config.json" \
-      "$archive_root/checkpoint_metadata/reference_snapshots/training_args.json" \
-      "$archive_root/checkpoint_metadata/final_selected_subset/training_args.json" <<'PY'
-import json
-import pathlib
-import sys
-
-names = ("pipeline", "reference_training", "final_training")
-values = {
-    name: json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
-    for name, path in zip(names, sys.argv[1:])
-}
-print(json.dumps(values, indent=2))
-PY
+    printf 'Base model: %s\nReference steps: %s\nProjection dimension: 8192\n' \
+      "$model_name_or_path" "${checkpoint_steps[*]}"
     ;;
 
   train-reference)
@@ -196,10 +183,6 @@ PY
       --clustering_metric cosine \
       --similarity_threshold 0.2 \
       --resolution 1.0
-    python "$archive_root/canonicalize_capabilities.py" \
-      --input "$CAPABILITY_OUTPUT/clustering_results.json" \
-      --reference "$archive_root/data/capability_groups/clustering_results.json" \
-      --output "$CAPABILITY_OUTPUT/clustering_results.json"
     ;;
 
   score)
@@ -289,48 +272,6 @@ PY
       --remove_unused_columns False \
       --preserve_data_order True \
       --seed 42
-    ;;
-
-  evaluate)
-    require_value FINAL_CHECKPOINT
-    require_value EVAL_OUTPUT
-    swift eval \
-      --model "$model_name_or_path" \
-      --use_hf true \
-      --ckpt_dir "$FINAL_CHECKPOINT" \
-      --merge_lora true \
-      --eval_backend VLMEvalKit \
-      --infer_backend vllm \
-      --eval_output_dir "$EVAL_OUTPUT" \
-      --eval_dataset \
-        RealWorldQA \
-        HallusionBench \
-        ScienceQA_VAL \
-        TextVQA_VAL \
-        DocVQA_VAL \
-        MMT-Bench_VAL \
-        MMT-Bench_VAL_MI
-    ;;
-
-  aggregate)
-    require_value MMT_ACCURACY_CSV
-    require_value CAPABILITY_RESULT
-    python "$archive_root/aggregate_capability.py" \
-      --csv "$MMT_ACCURACY_CSV" \
-      --clusters "$archive_root/data/capability_groups/clustering_results.json" \
-      --split-value ALL \
-      --output "$CAPABILITY_RESULT"
-    ;;
-
-  evaluation-datasets)
-    printf '%s\n' \
-      RealWorldQA \
-      HallusionBench \
-      ScienceQA_VAL \
-      TextVQA_VAL \
-      DocVQA_VAL \
-      MMT-Bench_VAL \
-      MMT-Bench_VAL_MI
     ;;
 
   *)

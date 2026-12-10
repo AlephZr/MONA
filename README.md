@@ -1,64 +1,41 @@
 # MONA
 
-Implementation of **MONA: Model-Oriented iNstruction Data Curation via Latent
-Capability Analysis** (AAAI 2027). MONA uses optimizer-space trajectories to
-discover capability groups, select training examples, and organize a curriculum.
+**Model-Oriented iNstruction Data Curation via Latent Capability Analysis** · AAAI 2027
 
-- [Model adapter](https://huggingface.co/DF1024/mona-smolvlm-256m-mix665k-5pct)
-- [Training data](https://huggingface.co/datasets/DF1024/mona-mix665k-5pct)
-- [Pipeline and reproduction commands](PIPELINE.md)
-- [Reported SmolVLM-256M configuration](FINAL_RUN.md)
-- [Paper-to-code map](PAPER_CODE_MAP.md)
-- [Aggregate evaluation results](results/aggregate/)
+[**Model weights**](https://huggingface.co/DF1024/mona-smolvlm-256m-mix665k-5pct) · [**Training data**](https://huggingface.co/datasets/DF1024/mona-mix665k-5pct) · [**Reproduction guide**](PIPELINE.md)
 
-## Installation
+MONA discovers capabilities from how a vision-language model learns target tasks.
+It uses those capabilities to select visual instructions and organize them into a curriculum.
 
-The main SmolVLM setup uses Python 3.11.11. Install the recorded dependencies
-in a separate environment.
+| Stage | What it does |
+| --- | --- |
+| Discover | Group target subtasks with similar optimizer update trajectories. |
+| Select | Attribute candidate examples to capability pools and allocate the selection budget. |
+| Schedule | Order the selected pools into a curriculum with replay. |
+
+## Quick start
+
+Install the SmolVLM dependencies in a Python 3.11 environment:
 
 ```bash
 pip install -r environment/requirements-smolvlm.txt
+bash commands/run_mona.sh show-config
 ```
 
-See `environment/` for the evaluation and LLaVA dependencies.
-
-## Data preparation
-
-Download the ordered training stream from Hugging Face. Obtain the referenced
-images from their source datasets and set `IMAGE_ROOT` to the directory
-containing the `coco`, `gqa`, `ocr_vqa`, and `vg` image subdirectories.
+To use the published selection, download the JSONL from Hugging Face and
+prepare the referenced images under a local image root:
 
 ```bash
-mkdir -p ../mona-data
-curl -fL 'https://huggingface.co/datasets/DF1024/mona-mix665k-5pct/resolve/9153f6ade90b31f62aabc76239666aba9aafe7ae/final_mona_train.jsonl' -o ../mona-data/final_mona_train.jsonl
-export FINAL_TRAIN_JSONL=../mona-data/final_mona_train.jsonl
+export FINAL_TRAIN_JSONL=/path/to/mona_mix665k_5pct.jsonl
 export IMAGE_ROOT=/path/to/images
-export PREPARED_TRAIN_FILE=../mona-data/final_mona_train_local.jsonl
-export REQUIRE_IMAGES=1
-bash reproduce.sh data-check "$FINAL_TRAIN_JSONL"
-bash commands/final_mona_smolvlm.sh prepare
+export PREPARED_TRAIN_FILE=/path/to/prepared.jsonl
+bash commands/run_mona.sh prepare
 ```
 
-The JSONL contains 42,643 ordered records covering 33,266 selected examples.
-See [DATA.md](DATA.md) for source versions and selection metadata.
+The [pipeline guide](PIPELINE.md) covers reference training, feature extraction,
+capability discovery, scoring, selection, and final training.
 
-## Run the pipeline
+## License
 
-```bash
-bash commands/final_mona_smolvlm.sh show-config
-bash reproduce.sh smoke
-bash reproduce.sh evidence-check
-bash reproduce.sh config-check
-bash reproduce.sh flow-check
-```
-
-[PIPELINE.md](PIPELINE.md) documents reference training, trajectory extraction,
-capability discovery, scoring, selection, final training, and evaluation.
-
-## License and citation
-
-The MONA source code and derived selection metadata use the [MIT license](LICENSE).
+MONA source code is released under the [MIT License](LICENSE).
 See [third-party notices](THIRD_PARTY_NOTICES.md) for upstream components.
-
-When citing this work, use *MONA: Model-Oriented iNstruction Data Curation via
-Latent Capability Analysis*, AAAI 2027.

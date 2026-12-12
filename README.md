@@ -2,7 +2,7 @@
 
 **Model-Oriented iNstruction Data Curation via Latent Capability Analysis** · AAAI 2027
 
-[**Model weights**](https://huggingface.co/DF1024/mona-smolvlm-256m-mix665k-5pct) · [**Training data**](https://huggingface.co/datasets/DF1024/mona-mix665k-5pct) · [**Reproduction guide**](PIPELINE.md)
+[**Paper (arXiv)**](https://arxiv.org/abs/2510.00040) · [**Model weights**](https://huggingface.co/DF1024/mona-smolvlm-256m-mix665k-5pct) · [**Training data**](https://huggingface.co/datasets/DF1024/mona-mix665k-5pct) · [**Reproduction guide**](PIPELINE.md)
 
 MONA discovers capabilities from how a vision-language model learns target tasks.
 It uses those capabilities to select visual instructions and organize them into a curriculum.
